@@ -26,11 +26,11 @@ public class DepositAccountCommand implements OperationCommand {
 
     @Override
     public void execute() {
-        int accountId = consoleInput.readPositiveInt("Enter account id:", "account id");
+        Long accountId = consoleInput.readPositiveLong("Enter account id:", "account id");
         int amount = consoleInput.readPositiveInt("Enter amount:", "amount");
 
         accountService.deposit(accountId, amount);
-        int balance = accountService.getAccountById(accountId).orElseThrow().getMoneyAmount();
+        int balance = accountService.getAccountById(accountId).getMoneyAmount();
 
         System.out.println(
                 "Deposited " + amount + " to account " + accountId + ". New balance: " + balance);

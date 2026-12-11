@@ -1,27 +1,34 @@
 package org.example.account;
 
+import jakarta.persistence.*;
+import org.example.user.User;
+
 import java.util.Objects;
 
+@Entity
+@Table(name = "accounts")
 public class Account {
-    private int id;
-    private int userId;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "money_amount", nullable = false)
     private int moneyAmount;
 
-    public Account(int id, int userId, int moneyAmount) {
-        this.id = id;
-        this.userId = userId;
-        this.moneyAmount = moneyAmount;
-    }
+    @ManyToOne()
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
 
     public Account() {
     }
 
-    public int getId() {
-        return id;
+    public Account(User user, int moneyAmount) {
+        this.user = user;
+        this.moneyAmount = moneyAmount;
     }
 
-    public int getUserId() {
-        return userId;
+    public Long getId() {
+        return id;
     }
 
     public int getMoneyAmount() {
@@ -32,11 +39,19 @@ public class Account {
         this.moneyAmount = moneyAmount;
     }
 
+    public User getUser() {
+        return user;
+    }
+
+    public void setUser(User user) {
+        this.user = user;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
         Account account = (Account) o;
-        return id == account.id;
+        return Objects.equals(id, account.id);
     }
 
     @Override
@@ -48,8 +63,8 @@ public class Account {
     public String toString() {
         return "Account{" +
                 "id=" + id +
-                ", userId=" + userId +
                 ", moneyAmount=" + moneyAmount +
+                ", user=" + user.getId() +
                 '}';
     }
 }

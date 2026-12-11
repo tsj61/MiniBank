@@ -32,8 +32,8 @@ public class CloseAccountCommand implements OperationCommand {
 
     @Override
     public void execute() {
-        int accountId = consoleInput.readPositiveInt("Enter account id to close:", "account id");
-        Account accountToDelete = accountService.getAccountById(accountId).orElse(null);
+        Long accountId = consoleInput.readPositiveLong("Enter account id to close:", "account id");
+        Account accountToDelete = accountService.getAccountById(accountId);
         validateAccountNotNull(accountToDelete, accountId);
 
         int balance = accountToDelete.getMoneyAmount();

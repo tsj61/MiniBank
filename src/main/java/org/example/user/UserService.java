@@ -1,28 +1,27 @@
 package org.example.user;
 
-import org.example.account.Account;
 import org.example.account.AccountService;
+import org.example.helpers.TransactionHelper;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
-import java.util.*;
+import java.util.List;
 
-import static org.example.helpers.ValidatorHelper.*;
+import static org.example.helpers.ValidatorHelper.validateLoginNotNullAndBlank;
 
-@Component
+@Service
 public class UserService {
 
-    private final Map<Integer, User> userMap;
+    private final TransactionHelper transactionHelper;
     private final AccountService accountService;
-    private final Set<String> allLogins;
-    private int idCounter;
 
     @Autowired
-    public UserService(AccountService accountService) {
-        this.userMap = new HashMap<>();
+    public UserService(
+            TransactionHelper transactionHelper,
+            AccountService accountService
+    ) {
+        this.transactionHelper = transactionHelper;
         this.accountService = accountService;
-        this.allLogins = new HashSet<>();
-        this.idCounter = 0;
     }
 
     public User createUser(String login) {
@@ -32,28 +31,25 @@ public class UserService {
     }
 
     public List<User> findAllUsers() {
-        return userMap.values().stream().toList();
-    }
-
-    public User findUserById(Integer id) {
-        validatePositiveParam(id, "User id");
-
-        User user = userMap.get(id);
-        validateUserNotNull(user, id);
-
-        return user;
+        return transactionHelper.executeInTransaction(session -> {
+            return session.createQuery("""
+                                               select distinct u from User u
+                                               left join fetch u.accounts a
+                                               """,
+                                       User.class)
+                    .getResultList();
+        });
     }
 
     private User createUserWithDefaultAccount(String login) {
-        idCounter++;
-        User user = new User(idCounter, login, new ArrayList<>());
-        Account account = accountService.createAccount(user);
-        user.getAccountList().add(account);
+        return transactionHelper.executeInTransaction(session -> {
+            User user = new User(login);
+            session.persist(user);
 
-        userMap.put(idCounter, user);
-        allLogins.add(login);
+            accountService.createAccountInTransaction(user.getId());
 
-        return user;
+            return user;
+        });
     }
 
     private String validateLogin(String login) {
@@ -61,12 +57,23 @@ public class UserService {
 
         login = login.trim();
 
-        if (allLogins.contains(login)) {
+        if (existsUserByLogin(login)) {
             throw new IllegalArgumentException(
                     "User already exists with this login %s".formatted(login));
         }
 
         return login;
+    }
+
+    private boolean existsUserByLogin(String login) {
+        return transactionHelper.executeInTransaction(session -> {
+            return session.createQuery(
+                            "select u from User u where u.login = :userLogin",
+                            User.class
+                    )
+                    .setParameter("userLogin", login)
+                    .getSingleResultOrNull() != null;
+        });
     }
 
 }

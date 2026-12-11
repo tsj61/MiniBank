@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Scanner;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
@@ -63,12 +64,24 @@ public class ConsoleInput {
     }
 
     public int readPositiveInt(String prompt, String fieldName) {
+        return readPositiveNumber(prompt, fieldName, Integer::parseInt);
+    }
+
+    public Long readPositiveLong(String prompt, String fieldName) {
+        return readPositiveNumber(prompt, fieldName, Long::parseLong);
+    }
+
+    private <T extends Number> T readPositiveNumber(
+            String prompt,
+            String fieldName,
+            Function<String, T> parser
+    ) {
         while (true) {
             String value = readRequiredString(prompt, fieldName);
 
             try {
-                int parsed = Integer.parseInt(value);
-                if (parsed <= 0) {
+                T parsed = parser.apply(value);
+                if (parsed.longValue() <= 0) {
                     System.out.println(ERROR + fieldName + " must be > 0");
                     continue;
                 }
