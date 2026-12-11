@@ -1,8 +1,9 @@
-# Spring Core Bank Solution
+# Spring Core + Hibernate Bank Solution
 
-Консольное учебное банковское приложение на Java + Spring Core.
+Консольное учебное банковское приложение на Java + Spring Core + Hibernate.
 
 ## Что умеет
+
 - создавать пользователей;
 - показывать всех пользователей и их счета;
 - создавать дополнительные счета;
@@ -12,12 +13,14 @@
 - завершать работу по команде `EXIT` или при окончании ввода (EOF).
 
 ## Технологии
-- Java 25
-- Spring Framework 7.1.0-RC1 (`spring-context`)
+
+- Java 21
+- Spring Framework 6.1.5 (`spring-context`)
 - Конфигурация через `@Configuration`, `@PropertySource`, `@Component`
-- Хранение данных в памяти (`Map`)
+- Хранение данных в БД (`PostgreSQL 16`)
 
 ## Архитектура
+
 - `User`, `Account` — POJO-модели.
 - `UserService`, `AccountService` — бизнес-логика и хранение данных.
 - `OperationCommand` + `ConsoleOperationType` — обработка команд (Command pattern).
@@ -25,6 +28,7 @@
 - `ConsoleInput` — единая точка чтения/валидации консольного ввода.
 
 ## Команды
+
 - `USER_CREATE`
 - `SHOW_ALL_USERS`
 - `ACCOUNT_CREATE`
@@ -35,6 +39,7 @@
 - `EXIT`
 
 ## Настройки
+
 Файл: `src/main/resources/application.properties`
 
 ```properties
@@ -43,11 +48,15 @@ account.transfer-commission=0.02
 ```
 
 ## Запуск
+
 1. Собрать проект:
+
 ```bash
 mvn clean package
 ```
+
 2. Запустить:
+
 ```bash
 mvn exec:java -Dexec.mainClass="org.example.Main"
 ```

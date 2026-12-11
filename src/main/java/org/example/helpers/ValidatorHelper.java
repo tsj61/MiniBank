@@ -8,13 +8,13 @@ public final class ValidatorHelper {
     private ValidatorHelper() {
     }
 
-    public static void validatePositiveParam(Integer value, String param) {
-        if (value == null || value <= 0) {
+    public static void validatePositiveParam(Number value, String param) {
+        if (value == null || value.longValue() <= 0) {
             throw new IllegalArgumentException(param + " must be > 0");
         }
     }
 
-    public static void validateUserNotNull(User user, Integer userId) {
+    public static void validateUserNotNull(User user, Long userId) {
         if (user == null) {
             if (userId != null) {
                 throw new IllegalArgumentException(
@@ -26,7 +26,7 @@ public final class ValidatorHelper {
         }
     }
 
-    public static void validateAccountNotNull(Account account, Integer accountId) {
+    public static void validateAccountNotNull(Account account, Long accountId) {
         if (account == null) {
             throw new IllegalArgumentException(
                     "No such account: id=%s"
@@ -43,7 +43,7 @@ public final class ValidatorHelper {
     public static void validateSufficientFunds(
             Integer amount,
             Integer oldAmount,
-            Integer accountId
+            Long accountId
     ) {
         if (amount > oldAmount) {
             throw new IllegalArgumentException(

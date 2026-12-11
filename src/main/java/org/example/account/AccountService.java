@@ -1,20 +1,20 @@
 package org.example.account;
 
+import org.example.helpers.TransactionHelper;
 import org.example.user.User;
-import org.example.user.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
-import java.util.*;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
 
 import static org.example.helpers.ValidatorHelper.*;
 
-@Component
+@Service
 public class AccountService {
 
-    private int idCounter;
-    private final Map<Integer, Account> accountsMap;
-    private UserService userService;
+    private final TransactionHelper transactionHelper;
 
     private static final String USER_ID = "User id";
     private static final String ACCOUNT_ID = "Account id";
@@ -23,110 +23,128 @@ public class AccountService {
     private final AccountProperties accountProperties;
 
     @Autowired
-    public AccountService(AccountProperties accountProperties) {
+    public AccountService(
+            TransactionHelper transactionHelper,
+            AccountProperties accountProperties
+    ) {
+        this.transactionHelper = transactionHelper;
         this.accountProperties = accountProperties;
-        this.idCounter = 0;
-        this.accountsMap = new HashMap<>();
     }
 
-    public Account createAccount(User user) {
-        validateUserNotNull(user, null);
-
-        idCounter++;
-        Account account = new Account(idCounter, user.getId(), accountProperties.getDefaultAmount());
-        accountsMap.put(idCounter, account);
-
-        return account;
+    public Account buildAccount(User user) {
+        return new Account(user, accountProperties.getDefaultAmount());
     }
 
-    public Optional<Account> getAccountById(Integer accountId) {
-        validatePositiveParam(accountId, ACCOUNT_ID);
-
-        return Optional.ofNullable(accountsMap.get(accountId));
-    }
-
-    public List<Account> getUserAccounts(Integer userId) {
+    public Account createAccountInTransaction(Long userId) {
         validatePositiveParam(userId, USER_ID);
 
-        return accountsMap.values().stream()
-                .filter(a -> userId.equals(a.getUserId()))
-                .toList();
+        return transactionHelper.executeInTransaction(session -> {
+            User user = session.find(User.class, userId);
+
+            validateUserNotNull(user, userId);
+
+            Account account = buildAccount(user);
+
+            session.persist(account);
+
+            return account;
+        });
     }
 
-    public void withdraw(Integer accountId, Integer amount) {
-        Account account = getExistingAccount(accountId);
+    public Account getAccountById(Long accountId) {
+        validatePositiveParam(accountId, ACCOUNT_ID);
 
+        return transactionHelper.executeInTransaction(session -> {
+            return session.find(Account.class, accountId);
+        });
+    }
+
+    public void withdraw(Long accountId, Integer amount) {
+        validatePositiveParam(accountId, ACCOUNT_ID);
         validatePositiveParam(amount, AMOUNT);
-        validateSufficientFunds(amount, account.getMoneyAmount(), accountId);
 
-        account.setMoneyAmount(account.getMoneyAmount() - amount);
+        transactionHelper.executeInTransaction(session -> {
+            Account acc = session.find(Account.class, accountId);
+
+            validateAccountNotNull(acc, accountId);
+            validateSufficientFunds(amount, acc.getMoneyAmount(), accountId);
+
+            acc.setMoneyAmount(acc.getMoneyAmount() - amount);
+            return acc.getMoneyAmount();
+        });
     }
 
-    public void deposit(Integer accountId, Integer amount) {
+    public void deposit(Long accountId, Integer amount) {
+        validatePositiveParam(accountId, ACCOUNT_ID);
         validatePositiveParam(amount, AMOUNT);
 
-        Account account = getExistingAccount(accountId);
-
-        account.setMoneyAmount(account.getMoneyAmount() + amount);
+        transactionHelper.executeInTransaction(session -> {
+            Account account = session.find(Account.class, accountId);
+            validateAccountNotNull(account, accountId);
+            account.setMoneyAmount(account.getMoneyAmount() + amount);
+        });
     }
 
-    public Account closeAccount(Integer accountId) {
-        Account accountToClose = getExistingAccount(accountId);
+    public Account closeAccount(Long accountId) {
+        validatePositiveParam(accountId, ACCOUNT_ID);
 
-        List<Account> userAccounts = getUserAccounts(accountToClose.getUserId());
+        return transactionHelper.executeInTransaction(session -> {
+            Account accountToClose = session.find(Account.class, accountId);
 
-        if (userAccounts.size() == 1) {
-            throw new IllegalStateException("Can't close the only one account");
-        }
+            validateAccountNotNull(accountToClose, accountId);
 
-        Account accountToTransfer = userAccounts.stream()
-                .filter(a -> a.getId() != accountId)
-                .min(Comparator.comparingInt(Account::getId))
-                .orElseThrow();
+            List<Account> userAccounts = session.createQuery(
+                            "from Account a where a.user.id = :userId",
+                            Account.class
+                    ).setParameter("userId", accountToClose.getUser().getId())
+                    .getResultList();
 
-        accountToTransfer.setMoneyAmount(
-                accountToTransfer.getMoneyAmount() + accountToClose.getMoneyAmount());
+            if (userAccounts.size() == 1) {
+                throw new IllegalStateException("Can't close the only one account");
+            }
 
-        accountsMap.remove(accountId);
+            Account accountToTransfer = userAccounts.stream()
+                    .filter(a -> !Objects.equals(a.getId(), accountId))
+                    .min(Comparator.comparingLong(Account::getId))
+                    .orElseThrow();
 
-        userService.findUserById(accountToClose.getUserId())
-                .getAccountList()
-                .removeIf(account -> account.getId() == accountId);
+            accountToTransfer.setMoneyAmount(
+                    accountToTransfer.getMoneyAmount()
+                            + accountToClose.getMoneyAmount()
+            );
 
-        return accountToTransfer;
+            session.remove(accountToClose);
+
+            return accountToTransfer;
+        });
     }
 
-    public int transfer(Integer fromAccountId, Integer toAccountId, Integer amount) {
+    public int transfer(Long fromAccountId, Long toAccountId, Integer amount) {
+        validatePositiveParam(fromAccountId, ACCOUNT_ID);
+        validatePositiveParam(toAccountId, ACCOUNT_ID);
         validatePositiveParam(amount, AMOUNT);
 
         if (Objects.equals(fromAccountId, toAccountId)) {
             throw new IllegalArgumentException("source and target account id must be different");
         }
 
-        Account accountFrom = getExistingAccount(fromAccountId);
+        return transactionHelper.executeInTransaction(session -> {
+            Account accountFrom = session.find(Account.class, fromAccountId);
+            Account accountTo = session.find(Account.class, toAccountId);
 
-        Account accountTo = getExistingAccount(toAccountId);
+            validateAccountNotNull(accountFrom, fromAccountId);
+            validateAccountNotNull(accountTo, toAccountId);
 
-        validateSufficientFunds(amount, accountFrom.getMoneyAmount(), fromAccountId);
+            validateSufficientFunds(amount, accountFrom.getMoneyAmount(), fromAccountId);
 
-        int amountToTransfer = accountTo.getUserId() == accountFrom.getUserId()
-                ? amount
-                : (int) Math.round(amount * (1 - accountProperties.getTransferCommission()));
+            int amountToTransfer = Objects.equals(accountTo.getUser().getId(), accountFrom.getUser().getId())
+                    ? amount
+                    : (int) Math.round(amount * (1 - accountProperties.getTransferCommission()));
 
-        accountFrom.setMoneyAmount(accountFrom.getMoneyAmount() - amount);
-        accountTo.setMoneyAmount(accountTo.getMoneyAmount() + amountToTransfer);
+            accountFrom.setMoneyAmount(accountFrom.getMoneyAmount() - amount);
+            accountTo.setMoneyAmount(accountTo.getMoneyAmount() + amountToTransfer);
 
-        return amountToTransfer;
-    }
-
-    private Account getExistingAccount(Integer id) {
-        Account account = getAccountById(id).orElse(null);
-        validateAccountNotNull(account, id);
-        return account;
-    }
-
-    @Autowired
-    public void setUserService(UserService userService) {
-        this.userService = userService;
+            return amountToTransfer;
+        });
     }
 }

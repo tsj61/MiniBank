@@ -26,7 +26,7 @@ public class WithdrawAccountCommand implements OperationCommand {
 
     @Override
     public void execute() {
-        int accountId = consoleInput.readPositiveInt("Enter account id:", "account id");
+        Long accountId = consoleInput.readPositiveLong("Enter account id:", "account id");
         int amount = consoleInput.readPositiveInt("Enter amount:", "amount");
 
         accountService.withdraw(accountId, amount);
